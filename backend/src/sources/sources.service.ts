@@ -5,13 +5,70 @@ import { PrismaService } from '../prisma/prisma.service';
 export class SourcesService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async create(createSourceDto: { threadId: string; url: string; title: string; snippet?: string }) {
+    return this.prisma.source.create({
+      data: createSourceDto
+    });
+  }
+
+  async findAllByThread(threadId: string) {
+    return this.prisma.source.findMany({
+      where: { threadId },
+      orderBy: { createdAt: 'desc' }
+    });
+  }
+
+  async findOne(id: string) {
+    return this.prisma.source.findUnique({ where: { id } });
+  }
+
+  async update(id: string, updateSourceDto: { url?: string; title?: string; snippet?: string }) {
+    return this.prisma.source.update({
+      where: { id },
+      data: updateSourceDto
+    });
+  }
+
+  async remove(id: string) {
+    return this.prisma.source.delete({ where: { id } });
+  }
+
+  async removeAllByThread(threadId: string) {
+    return this.prisma.source.deleteMany({
+      where: { threadId }
+    });
+  }
+
+  async deduplicateSources(threadId: string) {
+    const sources = await this.prisma.source.findMany({
+      where: { threadId }
+    });
+
+    const urlMap = new Map();
+    const duplicates: any[] = [];
+
+    sources.forEach(source => {
+      if (urlMap.has(source.url)) {
+        duplicates.push(source);
+      } else {
+        urlMap.set(source.url, source);
+      }
+    });
+
+    for (const duplicate of duplicates) {
+      await this.prisma.source.delete({
+        where: { id: duplicate.id }
+      });
+    }
+
+    return { removed: duplicates.length };
+  }
+
   async addSources(threadId: string, sources: Array<{ url: string; title: string; snippet?: string }>) {
-    // Remove existing sources for this thread to avoid duplicates
     await this.prisma.source.deleteMany({
       where: { threadId }
     });
 
-    // Add new sources
     const sourceData = sources.map(source => ({
       threadId,
       url: source.url,
@@ -25,21 +82,14 @@ export class SourcesService {
   }
 
   async getSources(threadId: string) {
-    return this.prisma.source.findMany({
-      where: { threadId },
-      orderBy: { createdAt: 'desc' }
-    });
+    return this.findAllByThread(threadId);
   }
 
   async deleteSource(sourceId: string) {
-    return this.prisma.source.delete({
-      where: { id: sourceId }
-    });
+    return this.remove(sourceId);
   }
 
   async deleteSourcesForThread(threadId: string) {
-    return this.prisma.source.deleteMany({
-      where: { threadId }
-    });
+    return this.removeAllByThread(threadId);
   }
 }

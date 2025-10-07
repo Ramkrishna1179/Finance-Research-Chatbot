@@ -56,7 +56,7 @@ describe('ThreadsService', () => {
         where: { userId },
         take: 10,
         skip: 0,
-        orderBy: { createdAt: 'desc' },
+        orderBy: { updatedAt: 'desc' },
       });
       expect(result).toEqual(threads);
     });
@@ -72,12 +72,6 @@ describe('ThreadsService', () => {
 
       expect(mockPrismaService.thread.findUnique).toHaveBeenCalledWith({
         where: { id: threadId },
-        include: {
-          messages: {
-            orderBy: { createdAt: 'asc' },
-            take: 100,
-          },
-        },
       });
       expect(result).toEqual(mockThread);
     });

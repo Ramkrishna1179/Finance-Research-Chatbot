@@ -78,7 +78,7 @@ describe('SourcesService', () => {
 
       expect(mockPrismaService.source.findMany).toHaveBeenCalledWith({
         where: { threadId },
-        orderBy: { relevanceScore: 'desc' },
+        orderBy: { createdAt: 'desc' },
       });
       expect(result).toEqual(sources);
     });

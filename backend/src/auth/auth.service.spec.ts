@@ -2,7 +2,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../prisma/prisma.service';
-import * as bcrypt from 'bcrypt';
+
+jest.mock('bcrypt', () => ({
+  hash: jest.fn(),
+  compare: jest.fn(),
+}));
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -31,6 +35,7 @@ describe('AuthService', () => {
 
   const mockJwtService = {
     sign: jest.fn(),
+    signAsync: jest.fn(),
     verify: jest.fn(),
   };
 
@@ -65,9 +70,11 @@ describe('AuthService', () => {
         password: 'password123',
       };
 
+      const bcrypt = require('bcrypt');
+      bcrypt.hash.mockResolvedValue('hashed-password');
       mockPrismaService.user.findUnique.mockResolvedValue(null);
       mockPrismaService.user.create.mockResolvedValue(mockUser);
-      mockJwtService.sign.mockReturnValue('jwt-token');
+      mockJwtService.signAsync.mockResolvedValue('jwt-token');
 
       const result = await service.register(registerDto);
 
@@ -98,9 +105,10 @@ describe('AuthService', () => {
         password: 'password123',
       };
 
-      jest.spyOn(bcrypt, 'compare').mockResolvedValue(true as any);
+      const bcrypt = require('bcrypt');
+      bcrypt.compare.mockResolvedValue(true);
       mockPrismaService.user.findUnique.mockResolvedValue(mockUser);
-      mockJwtService.sign.mockReturnValue('jwt-token');
+      mockJwtService.signAsync.mockResolvedValue('jwt-token');
 
       const result = await service.login(loginDto);
 
@@ -128,7 +136,8 @@ describe('AuthService', () => {
         password: 'wrongpassword',
       };
 
-      jest.spyOn(bcrypt, 'compare').mockResolvedValue(false as any);
+      const bcrypt = require('bcrypt');
+      bcrypt.compare.mockResolvedValue(false);
       mockPrismaService.user.findUnique.mockResolvedValue(mockUser);
 
       await expect(service.login(loginDto)).rejects.toThrow('Invalid credentials');

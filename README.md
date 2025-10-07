@@ -233,8 +233,54 @@ python3 -m pytest
 
 ### Full Test Suite
 ```bash
-cd tests
-python3 run_tests.py
+# Run from project root directory
+cd /path/to/Decode-Task
+python3 tests/run_tests.py
+```
+#### 1. Start All Services
+```bash
+# Terminal 1: Backend (NestJS)
+cd backend
+npm run start:dev
+
+# Terminal 2: Agent (Python FastAPI)
+cd agent
+python3 -m uvicorn main:app --host 0.0.0.0 --port 8000
+
+# Terminal 3: Frontend (Next.js)
+cd frontend
+npm run dev
+```
+
+#### 2. Test Service Health
+```bash
+# Test backend health
+curl http://localhost:3001/health
+
+# Test agent health
+curl http://localhost:8000/health
+
+# Test frontend (open in browser)
+open http://localhost:3000
+```
+
+#### 3. Test Core Functionality
+```bash
+# Test user registration
+curl -X POST http://localhost:3001/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email": "test@example.com", "password": "password123"}'
+
+# Test agent research capabilities
+curl -X POST http://localhost:8000/chat/research \
+  -H "Content-Type: application/json" \
+  -d '{"query": "What are the top banks in India?", "thread_id": "test-123"}'
+```
+
+#### 4. Run the Demo Script
+```bash
+# Run the HDFC Bank analysis demo
+python3 demo/hdfc_bank_analysis.py
 ```
 
 ## Demo Script

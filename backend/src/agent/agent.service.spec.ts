@@ -4,6 +4,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { MessagesService } from '../messages/messages.service';
 import { SourcesService } from '../sources/sources.service';
 
+jest.mock('axios');
+
 describe('AgentService', () => {
   let service: AgentService;
   let prismaService: PrismaService;
@@ -41,6 +43,9 @@ describe('AgentService', () => {
   const mockPrismaService = {
     thread: {
       findUnique: jest.fn(),
+    },
+    source: {
+      findMany: jest.fn(),
     },
   };
 
@@ -101,7 +106,7 @@ describe('AgentService', () => {
         where: { id: threadId },
       });
       expect(mockMessagesService.addUserMessage).toHaveBeenCalledWith(threadId, query);
-      expect(mockMessagesService.list).toHaveBeenCalledWith(threadId, 100, 0);
+      expect(mockMessagesService.list).toHaveBeenCalledWith(threadId);
     });
 
     it('should throw error if thread not found', async () => {
@@ -129,18 +134,27 @@ describe('AgentService', () => {
     it('should generate a markdown report for a thread', async () => {
       const threadId = 'thread-1';
       const userId = 'user-1';
+      const format = 'markdown';
+      const messages = [mockMessage];
+      const sources = [mockSource];
 
-      mockPrismaService.thread.findUnique.mockResolvedValue(mockThread);
-      mockMessagesService.list.mockResolvedValue([mockMessage]);
-      mockSourcesService.findAllByThread.mockResolvedValue([mockSource]);
-
-      const result = await service.generateReport(threadId, userId);
-
-      expect(mockPrismaService.thread.findUnique).toHaveBeenCalledWith({
-        where: { id: threadId },
+      const axios = require('axios');
+      axios.post.mockResolvedValue({
+        data: '# Test Thread\n\nTest query\n\n## Sources\n\n- [Test Source](https://example.com/article)'
       });
-      expect(mockMessagesService.list).toHaveBeenCalledWith(threadId, 100, 0);
-      expect(mockSourcesService.findAllByThread).toHaveBeenCalledWith(threadId);
+
+      const result = await service.generateReport(threadId, userId, format, messages, sources);
+
+      expect(axios.post).toHaveBeenCalledWith(
+        expect.stringContaining('/chat/report'),
+        expect.objectContaining({
+          threadId,
+          userId,
+          format,
+          messages,
+          sources
+        })
+      );
       expect(result).toContain('# Test Thread');
       expect(result).toContain('Test query');
       expect(result).toContain('https://example.com/article');
@@ -149,10 +163,14 @@ describe('AgentService', () => {
     it('should throw error if thread not found', async () => {
       const threadId = 'thread-1';
       const userId = 'user-1';
+      const format = 'markdown';
+      const messages = [];
+      const sources = [];
 
-      mockPrismaService.thread.findUnique.mockResolvedValue(null);
+      const axios = require('axios');
+      axios.post.mockRejectedValue(new Error('Thread not found'));
 
-      await expect(service.generateReport(threadId, userId)).rejects.toThrow('Thread not found');
+      await expect(service.generateReport(threadId, userId, format, messages, sources)).rejects.toThrow('Thread not found');
     });
   });
 
@@ -164,12 +182,12 @@ describe('AgentService', () => {
 
       mockPrismaService.thread.findUnique.mockResolvedValue(mockThread);
       mockMessagesService.list.mockResolvedValue([mockMessage]);
-      mockSourcesService.findAllByThread.mockResolvedValue([mockSource]);
+      mockPrismaService.source.findMany.mockResolvedValue([mockSource]);
 
       const result = await service.exportReport(threadId, userId, format);
 
       expect(result).toContain('<html>');
-      expect(result).toContain('Test Thread');
+      expect(result).toContain('Thread Report');
     });
 
     it('should export markdown format by default', async () => {
@@ -178,11 +196,11 @@ describe('AgentService', () => {
 
       mockPrismaService.thread.findUnique.mockResolvedValue(mockThread);
       mockMessagesService.list.mockResolvedValue([mockMessage]);
-      mockSourcesService.findAllByThread.mockResolvedValue([mockSource]);
+      mockPrismaService.source.findMany.mockResolvedValue([mockSource]);
 
       const result = await service.exportReport(threadId, userId);
 
-      expect(result).toContain('# Test Thread');
+      expect(result).toContain('# Thread Report');
       expect(result).toContain('## Sources');
     });
   });

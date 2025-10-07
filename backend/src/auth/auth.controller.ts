@@ -7,12 +7,12 @@ export class AuthController {
 
   @Post('register')
   async register(@Body() body: { email: string; password: string }) {
-    return this.auth.register(body.email, body.password);
+    return this.auth.register(body);
   }
 
   @Post('login')
   async login(@Body() body: { email: string; password: string }) {
-    return this.auth.login(body.email, body.password);
+    return this.auth.login(body);
   }
 }
 

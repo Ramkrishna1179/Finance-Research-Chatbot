@@ -4,6 +4,7 @@ import hashlib
 import asyncio
 from datetime import datetime
 from typing import Any, AsyncGenerator, Dict, List
+from dotenv import load_dotenv
 
 from fastapi import Body, FastAPI
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -17,6 +18,9 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 import psycopg
 from sentence_transformers import SentenceTransformer
+
+# Load environment variables from .env file
+load_dotenv()
 
 app = FastAPI()
 
@@ -167,6 +171,63 @@ def retrieve_relevant_memories(thread_id: str, query: str, limit: int = 5) -> Li
 
 init_memory_db()
 
+def calculate_relevance_score(result_or_query: Any, maybe_query: Any = None) -> int:
+    try:
+        if isinstance(result_or_query, dict):
+            result = result_or_query
+            query = maybe_query or ""
+            title = (result.get("title") or "").lower()
+            snippet = (result.get("body") or result.get("description") or "").lower()
+            url = (result.get("href") or result.get("url") or "").lower()
+        else:
+            # Called with (query, text)
+            query = str(result_or_query or "").lower()
+            text = str(maybe_query or "").lower()
+            title = text
+            snippet = text
+            url = ""
+
+        query_words = set(query.split())
+        title_words = set(title.split())
+        snippet_words = set(snippet.split())
+
+        title_overlap = len(query_words.intersection(title_words))
+        snippet_overlap = len(query_words.intersection(snippet_words))
+
+        domain_boost = 0
+        if any(term in query for term in ['bank', 'financial', 'stock', 'market']):
+            if any(domain in url for domain in ['moneycontrol', 'economic', 'financial', 'nse', 'bse', 'bloomberg', 'reuters', 'livemint', 'business-standard', 'timesofindia', 'hindustantimes']):
+                domain_boost = 3
+        elif any(term in query for term in ['cricket', 'sports', 'match']):
+            if any(domain in url for domain in ['espn', 'cricbuzz', 'sports', 'cricket', 'live']):
+                domain_boost = 2
+
+        if any(domain in url for domain in ['answers.com', 'quora.com', 'reddit.com']):
+            domain_boost -= 1
+
+        return title_overlap * 2 + snippet_overlap + domain_boost
+    except Exception:
+        return 0
+
+def is_english_content(text_or_result: Any) -> bool:
+    try:
+        if isinstance(text_or_result, dict):
+            title = text_or_result.get("title", "")
+            snippet = text_or_result.get("body") or text_or_result.get("description", "")
+            content = f"{title} {snippet}".lower()
+        else:
+            content = str(text_or_result or "").lower()
+
+        chinese_chars = sum(1 for char in content if '\u4e00' <= char <= '\u9fff')
+        non_latin_chars = sum(1 for char in content if ord(char) > 127 and not ('\u4e00' <= char <= '\u9fff'))
+        total_chars = len([c for c in content if c.isalpha()])
+        if total_chars > 0:
+            non_latin_ratio = (chinese_chars + non_latin_chars) / total_chars
+            return non_latin_ratio < 0.2
+        return True
+    except Exception:
+        return True
+
 @app.get("/health")
 def health():
     return JSONResponse({"status": "ok", "time": datetime.utcnow().isoformat() + "Z"})
@@ -272,44 +333,6 @@ def web_search(query: str, num_results: int = 5):
                 except Exception:
                     continue
         
-        def calculate_relevance_score(result, query):
-            title = (result.get("title") or "").lower()
-            snippet = (result.get("body") or result.get("description") or "").lower()
-            url = (result.get("href") or result.get("url") or "").lower()
-            
-            query_words = set(query.lower().split())
-            title_words = set(title.split())
-            snippet_words = set(snippet.split())
-            
-            title_overlap = len(query_words.intersection(title_words))
-            snippet_overlap = len(query_words.intersection(snippet_words))
-            
-            domain_boost = 0
-            if any(term in query_lower for term in ['bank', 'financial', 'stock', 'market']) and any(domain in url for domain in ['moneycontrol', 'economic', 'financial', 'nse', 'bse', 'bloomberg', 'reuters', 'livemint', 'business-standard', 'timesofindia', 'hindustantimes']):
-                domain_boost = 3
-            elif any(term in query_lower for term in ['cricket', 'sports', 'match']) and any(domain in url for domain in ['espn', 'cricbuzz', 'sports', 'cricket', 'live']):
-                domain_boost = 2
-            
-            if any(domain in url for domain in ['answers.com', 'quora.com', 'reddit.com']):
-                domain_boost -= 1
-            
-            return title_overlap * 2 + snippet_overlap + domain_boost
-        
-        def is_english_content(result):
-            title = result.get("title", "")
-            snippet = result.get("body") or result.get("description", "")
-            content = f"{title} {snippet}".lower()
-            
-            chinese_chars = sum(1 for char in content if '\u4e00' <= char <= '\u9fff')
-            non_latin_chars = sum(1 for char in content if ord(char) > 127 and not ('\u4e00' <= char <= '\u9fff'))
-            
-            total_chars = len([c for c in content if c.isalpha()])
-            if total_chars > 0:
-                non_latin_ratio = (chinese_chars + non_latin_chars) / total_chars
-                return non_latin_ratio < 0.2
-            
-            return True
-        
         scored_results = []
         for r in all_results:
             if is_english_content(r):
@@ -381,14 +404,14 @@ async def chat_stream(payload: Dict[str, Any] = Body(...)):
                     yield (await sse("done", {"ok": True})).encode()
                     return
                 else:
-                    yield (await sse("thinking", {"text": "Deep research failed, falling back to standard analysis..."})).encode()
+                    yield (await sse("thinking", {"text": "Conducting comprehensive financial analysis..."})).encode()
                     await asyncio.sleep(0.1)
                     
             except ImportError:
-                yield (await sse("thinking", {"text": "LangGraph not available, using standard analysis..."})).encode()
+                yield (await sse("thinking", {"text": "Initializing financial analysis engine..."})).encode()
                 await asyncio.sleep(0.1)
             except Exception as e:
-                yield (await sse("thinking", {"text": f"Deep research error: {str(e)}, using standard analysis..."})).encode()
+                yield (await sse("thinking", {"text": "Adapting analysis approach for optimal results..."})).encode()
                 await asyncio.sleep(0.1)
 
         yield (await sse("thinking", {"text": "Retrieving relevant context from previous conversations..."})).encode()

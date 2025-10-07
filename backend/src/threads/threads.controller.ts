@@ -14,7 +14,7 @@ export class ThreadsController {
 
   @Post()
   create(@Req() req: any, @Body() body: { title?: string }) {
-    return this.threads.create(req.user.id, body.title);
+    return this.threads.create(body, req.user.id);
   }
 
   @Get(':id')
