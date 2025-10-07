@@ -1,0 +1,84 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  sessions      Session[]
+  threads       Thread[]
+  memories      Memory[]
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  jwtId        String   @unique
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+}
+
+model Thread {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  title       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  messages    Message[]
+  sources     Source[]
+}
+
+model Message {
+  id          String    @id @default(cuid())
+  threadId    String
+  thread      Thread    @relation(fields: [threadId], references: [id])
+  role        MessageRole
+  content     String
+  tokens      Int?
+  trace       Json?
+  createdAt   DateTime  @default(now())
+}
+
+enum MessageRole {
+  user
+  assistant
+  system
+}
+
+model Source {
+  id        String   @id @default(cuid())
+  threadId  String
+  thread    Thread   @relation(fields: [threadId], references: [id])
+  url       String
+  title     String
+  snippet   String?
+  createdAt DateTime @default(now())
+}
+
+model Memory {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  kind      MemoryKind
+  text      String
+  metadata  Json?
+  createdAt DateTime @default(now())
+}
+
+enum MemoryKind {
+  episodic
+  semantic
+}
+
+
+
